@@ -4,24 +4,6 @@ Prediction of battery remaining useful life (cycles-to-EOL80 / cycles-to-knee) f
 
 **Current result (LOBO-CV, NASA only, excluding censored data): MAE=15.3 cycles, MAPE=25.9%, n=10.** See `docs/TECHNICAL_REPORT.md` for the complete methodology, bugs found and fixed, and an honest comparison with published literature. See `docs/GO_TO_MARKET.md` for a realistic commercial strategy (it is not "sell this to Tesla tomorrow").
 
-## What this is and what it is NOT
-
-This is **Phase 0** of the roadmap: the technical foundation. It is not the enterprise platform (Battery Passport, Fleet Brain, marketplace, financial valuation...) described in the product vision document. That layer remains unbuilt, and building it right requires months, a team, and real commercial partners — it cannot be generated in a single session.
-
-What *was* actually done here:
-
-1. **The notebook code was extracted and debugged** (11,441 lines, 6 duplicated versions of `load_mat`/`find_battery`/`parse_battery`, hardcoded Google Drive/Colab dependencies) into an installable Python package, with no notebook dependencies.
-2. **Heuristic layers with no real database backing were removed** (`decision()`, `ai_decision()`, `confidence()`, `negotiation_price()`, `create_certificate()`, portfolio scoring, etc.). They were not "cleaned up" — they were removed, because polishing an ad-hoc formula to look like a model is worse than not having one. If you want to rebuild that layer later, do it on real market data, not intuition.
-3. **Real model validation was implemented**: Leave-One-Battery-Out cross-validation (there is no other honest way to validate this with ~30-40 batteries — a random row-wise split would leak information between train/test of the same battery).
-4. **Real uncertainty quantification was added**: prediction bands via quantile regression (P10/P50/P90), with an *empirical coverage* metric that tells you whether those bands actually mean anything or not.
-5. **23 tests with pytest**, all passing, verifying real behavior (edge cases, missing columns, short batteries), not just that "it doesn't crash".
-
-## What still doesn't exist (and you need to know)
-
-* **There is no real physics.** The name "PINN" implies degradation equation residuals (single-particle model, Arrhenius) in the loss function. There are none. The current model is pure Gradient Boosting. Adding real physics is a research project in itself, not a code cleanup task.
-* **There is not enough real data.** Only NASA (~30-40 useful batteries) is integrated. CALCE, Oxford, Stanford, and Toyota are missing. Without this, no MAE/RMSE number you get is generalizable — it's a snapshot of 30 batteries from a single lab with a single chemistry.
-* **The tests use synthetic data** (`tests/conftest.py`), and right now the training example on them yields MAE=0.0. **That is a sign of trivial overfitting, not success** — in the synthetic fixture, the fade rate deterministically dictates both the features and the target. Do not repeat that figure anywhere as if it were real model accuracy.
-* **There is no API, auth, or deployment.** It is still a Python library + CLI, not a product.
 
 ## Installation
 
