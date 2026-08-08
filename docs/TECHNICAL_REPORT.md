@@ -259,11 +259,106 @@ same way there.
    Until that's done, any second-life prediction from this system is an
    untested extrapolation, and should be presented as exactly that.
 
+**Update — real second-life data obtained (August 2026):** access was
+gained to part of the actual Moy/Khan/Onori dataset referenced above (6
+INR21700-M50T cells, Stanford SECL, real second-life grid-storage
+cycling, raw Arbin RPT exports). This is a genuine, if small, first look
+at real second-life behavior — not another public benchmark, but the
+actual target domain.
+
+**Two more real data-quality issues found and fixed while integrating it**
+(bugs #9 and #10, continuing the numbering from section 3):
+
+9. **Cumulative capacity across sub-steps, not a clean reading**: the
+   naive approach (max of the Discharge_Capacity(Ah) column across a
+   whole RPT file) gave values 4-10x larger than the cells' nominal
+   capacity and wildly inconsistent between files, because the RPT
+   protocol bundles a formation charge/discharge, a reference discharge,
+   and a long grid-duty-cycle simulation all under one Cycle_Index, and
+   Arbin's capacity counters accumulate across those sub-steps. →
+   `second_life_loader.py` isolates the single, short constant-current
+   discharge sub-step (identified by a sustained current below
+   -1.0A) rather than taking the file-wide maximum.
+10. **Silent protocol/rate change for two of the six channels**: for V4
+    and W10 specifically, the reference-discharge current dropped from
+    ~-4.3/-4.6A (2022-2023 campaign) to ~-1.05A (2024-2025 campaign) — a
+    ~4x change not explained by aging, most likely a channel
+    reconfiguration between test campaigns. Taking those later readings
+    at face value would have shown a fake ~77% "capacity cliff" for
+    those two batteries. → Excluded automatically: the loader computes
+    each battery's own typical discharge-current magnitude and flags any
+    reading that falls outside the expected 3.5-5.5A band as
+    incomparable, rather than silently including it.
+
+**Update — full dataset obtained (August 2026):** the initial upload
+covered 7 of 18 cycling rounds (65 checkpoints); the complete release
+(2.03GB across 3 archives, integrity-verified via sha256 against the
+values the user copied from GitHub) covers all 18 rounds — **186
+checkpoints across the same 6 batteries**, spanning October 2022 to
+January 2025 (up to 813 days of real second-life service).
+
+| Battery | Capacity loss | Observation span | Checkpoints |
+|---|---|---|---|
+| G1 | 4.21% | 813 days (Oct 2022 – Jan 2025) | 34 |
+| V5 | 5.62% | 813 days | 34 |
+| W8 | 4.30% | 813 days | 34 |
+| V4 | 3.70% | 519 days (Oct 2022 – Mar 2024) | 28 |
+| W10 | 3.38% | 519 days | 28 |
+| W9 | 3.14% | 519 days | 28 |
+
+(V4/W10's later 2024-2025 readings are still excluded for the
+discharge-rate mismatch described above — bug #10 — now confirmed against
+6 flagged files instead of 2, at the same magnitude, in the fuller data.)
+
+**Still zero batteries have crossed EOL80**, even at up to 2.2 years of
+real service — confirming this isn't a fluke of a short observation
+window. Fade rate is a slow, fairly narrow band: 1.6-2.4%/year across all
+six cells (`compute_fade_rate()`, a linear fit — see caveats in its
+docstring about not assuming that rate holds near end-of-life).
+
+**A fade-rate LOBO-CV validation was run** (predict %/year fade from the
+first 8 checkpoints ≈ 6 months, using the same `extract_early_cycle_features`
++ `leave_one_battery_out_cv` machinery as everything else in this
+package): MAE=0.2 pp/year, MAPE=12.7%, but **80%-interval coverage=33%**
+and, more importantly, **n=6 is nowhere near enough to conclude anything**.
+With only six batteries whose fade rates already sit in a narrow
+1.6-2.4%/year band, a model that just predicted "the group average" for
+every battery would already score a low MAE — this result is consistent
+with that, not with genuine early-signal predictive skill. Do not repeat
+the 12.7% MAPE figure as if it were comparable to the NASA/CALCE/Severson
+validations elsewhere in this report; it isn't, at this n.
+
+**What this dataset is genuinely useful for right now, honestly:**
+- A real, verified data point for a second-life pilot conversation: "these
+  specific second-life cells, under this specific grid-storage duty
+  cycle, fade at roughly 1.6-2.4%/year" — useful operational information
+  on its own, independent of any prediction model.
+- A working, tested extraction pipeline (`second_life_loader.py`) ready
+  to reprocess this dataset as more checkpoints are added, or to run
+  against a different second-life fleet's RPT exports in the same Arbin
+  format.
+- Two more real, documented data bugs (see §3, bugs #9-10) — the pattern
+  holds: real data breaks naive assumptions every time it's touched.
+
+**What it is not yet:** evidence that early second-life cycles predict
+long-term fade behavior. Answering that needs either many more batteries
+in this same duty cycle, or enough additional time for these six to show
+real divergence in their fade trajectories.
+
 ## 7. Prioritized technical roadmap
 
 1. More data from a single homogeneous family (target: 50+ batteries of
    one chemistry/manufacturer) — this is the only thing that has
    actually moved the needle in this validation.
+1bis. **Second-life data**: 186 checkpoints across the 6 real batteries
+   in §6bis are integrated and being tracked. `compute_fade_rate()` (the
+   %/year target, since no battery has an EOL80-crossing event yet) is
+   implemented and validated end-to-end via
+   `pinn-bms inspect-second-life` — but at n=6, treat the current
+   MAPE=12.7% as a demonstration that the pipeline runs, not as evidence
+   the model has learned anything real (see §6bis for why). The concrete
+   next step is more batteries in this same duty cycle, not more
+   feature engineering on six data points.
 2. Survival model (Cox / AFT) instead of excluding censored batteries —
    recovers signal from the 8 excluded batteries.
 3. **Conformal prediction instead of independently-fit quantiles.** The
